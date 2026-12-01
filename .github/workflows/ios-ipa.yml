@@ -37,10 +37,16 @@ jobs:
           rm -rf ~/.rustup ~/.cargo ~/.gradle || true
           df -h /
 
+      - name: Install Go (pinned to the version go.mod declares)
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.25.5'
+          cache: false
+
       - name: Install toolchain
         run: |
           set -euo pipefail
-          brew install ninja llvm libarchive pkg-config meson go lld
+          brew install ninja llvm libarchive pkg-config meson lld
 
           LLVM_BIN="$(brew --prefix llvm)/bin"
           LLD_BIN="$(brew --prefix lld)/bin"
@@ -69,6 +75,8 @@ jobs:
              src/ios/Configs/ProviderCustomization.xcconfig
 
       - name: Build native dependencies
+        env:
+          GOTOOLCHAIN: local
         run: |
           set -euo pipefail
           ./deps/build_lame.sh
