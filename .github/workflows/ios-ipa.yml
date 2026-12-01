@@ -40,8 +40,19 @@ jobs:
       - name: Install toolchain
         run: |
           set -euo pipefail
-          brew install ninja llvm libarchive pkg-config meson go
-          echo "$(brew --prefix llvm)/bin" >> "$GITHUB_PATH"
+          brew install ninja llvm libarchive pkg-config meson go lld
+
+          LLVM_BIN="$(brew --prefix llvm)/bin"
+          LLD_BIN="$(brew --prefix lld)/bin"
+          echo "$LLVM_BIN" >> "$GITHUB_PATH"
+          echo "$LLD_BIN" >> "$GITHUB_PATH"
+
+          # clang resolves -fuse-ld=lld next to its own binary first, then PATH.
+          # The symlink makes it work even if PATH is not inherited by the script.
+          ln -sf "$LLD_BIN/ld.lld" "$LLVM_BIN/ld.lld" 2>/dev/null \
+            || sudo ln -sf "$LLD_BIN/ld.lld" "$LLVM_BIN/ld.lld"
+          "$LLVM_BIN/ld.lld" --version
+
           if ! xcrun -sdk iphoneos metal --version >/dev/null 2>&1; then
             echo "Metal Toolchain missing, downloading"
             xcodebuild -downloadComponent MetalToolchain || true
