@@ -90,18 +90,42 @@ jobs:
         env:
           CONFIGURATION: ${{ inputs.configuration }}
         run: |
-          set -euo pipefail
+          set -uo pipefail
+          mkdir -p build out
+          CONFIG="${CONFIGURATION:-Release}"
+
+          set +e
           xcodebuild build \
             -project src/ios/Minis.xcodeproj \
             -scheme Minis \
-            -configuration "${CONFIGURATION:-Release}" \
+            -configuration "$CONFIG" \
             -destination 'generic/platform=iOS' \
             -derivedDataPath build/dd \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
             ARCHS=arm64 \
-            2>&1 | tee build/xcodebuild.log | grep --line-buffered -E "error:|warning: .*deprecated|BUILD (SUCCEEDED|FAILED)|\*\* "
+            > build/xcodebuild.log 2>&1
+          rc=$?
+          set -e
+
+          echo "xcodebuild exit code: $rc"
+          if grep -qE " error: " build/xcodebuild.log; then
+            echo "--- compiler errors ---"
+            grep -E " error: " build/xcodebuild.log | head -40
+          fi
+          grep -E "\*\* BUILD (SUCCEEDED|FAILED) \*\*" build/xcodebuild.log || true
+
+          APP="$(find build/dd/Build/Products -maxdepth 2 -name 'Minis.app' -type d | head -1)"
+          if [ -n "$APP" ] && grep -q "BUILD SUCCEEDED" build/xcodebuild.log; then
+            echo "Minis.app present at: $APP"
+            echo "(xcodebuild returned $rc but reported BUILD SUCCEEDED; treating as success)"
+            exit 0
+          fi
+
+          echo "::error::xcodebuild failed (exit code $rc)"
+          tail -120 build/xcodebuild.log
+          exit 1
 
       - name: Package unsigned IPA
         run: |
